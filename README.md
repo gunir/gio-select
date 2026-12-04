@@ -56,12 +56,14 @@ row.
   distinguishing the chosen entry
 - change flag consumed exactly once, so one click is one command; quiet setters for
   reflecting state, so a refresh never looks like a user action
+- removable entries: a cross at the end of a row that asks for a deletion instead of a
+  choice, for the lists an interface can also forget (profiles, filter lists, devices)
 
 ## Theme
 
 A [`Style`] is a value built from your own theme and passed per layout call. Only
 `Theme` is required — a colour left zero is derived from material's palette — but a
-designed interface sets all six:
+designed interface sets all seven:
 
 ```go
 style := selects.Style{
@@ -73,6 +75,7 @@ style := selects.Style{
         Text:    th.Fg,
         Muted:   th.Muted,     // placeholder, disabled entry, arrow at rest
         Accent:  th.Accent,    // the live box, the tick of the chosen entry
+        Remove:  th.Danger,    // the cross of a removable entry; zero means Muted
     },
     Placeholder: "none available",
 }
@@ -81,6 +84,25 @@ style := selects.Style{
 `Colors.BoxFace` and `Colors.MenuFace` are the two derived faces: the field and the menu
 with a measured wash of the accent over them. They are exported so a contrast test can
 measure what the widget actually paints.
+
+## Entries the user can delete
+
+An entry marked `Removable` gets a cross at the end of its row. Pressing it is *not* a
+choice: the selection does not move and `Update` reports nothing — the request waits in
+`Removed`, which the caller asks after `Update` in the same pass:
+
+```go
+if profile.Update(gtx) {
+    load(profile.Selected().Value) // a choice, as before
+}
+if gone, ok := profile.Removed(); ok {
+    deleteProfile(gone.Value) // a deletion, and the menu closed on its own
+}
+```
+
+The cross has a click area of its own, registered after the row's, so a press on it
+never chooses the entry it deletes. Removal is offered whether or not the entry is
+`Disabled`: a profile too broken to load may still be worth throwing away.
 
 ## Escape
 
@@ -104,15 +126,16 @@ next click.
 The tests that matter are the ones a screenshot cannot tell you about: that the box
 reports the same size open and closed, that the menu's width comes from its entries and
 its height from the room under the box, that a disabled entry is skipped and its press
-eaten, that two menus cannot be open at once, that a programmatic value never reports as
-a user choice, and that a change is reported exactly once.
+eaten, that a cross asks for a deletion without a choice, that two menus cannot be open
+at once, that a programmatic value never reports as a user choice, and that a change is
+reported exactly once.
 
 ## Used by
 
 - **zen-ufw** — a Gio front end for `ufw`; the widget was written for its policy and
   logging selects, and its `internal/ui` imports this module
-- **zen-valkyrie** — planned: its `internal/gio/widgets` dropdown has the same reflow
-  problem, and its widgets already take a `*material.Theme`
+- **zen-valkyrie** — a Gio front end for the zen proxy; its profile switcher is a
+  select over the saved profiles, each row but the built-in one removable
 
 ## License
 

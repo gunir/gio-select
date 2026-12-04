@@ -13,7 +13,7 @@ import (
 
 // Colors are the colours a select paints with, named for what a widget is rather than
 // for a hue. Every field may be left zero, in which case it is derived from the
-// material palette (see Style); an application with a real theme sets all six.
+// material palette (see Style); an application with a real theme sets all seven.
 type Colors struct {
 	// Field is the face of a closed box: an input, inset into the page.
 	Field color.NRGBA
@@ -29,6 +29,10 @@ type Colors struct {
 	// Accent marks the control the interface is answering: the edge of an open or
 	// focused box, and the tick of the chosen entry.
 	Accent color.NRGBA
+	// Remove is the cross of a removable entry: the one mark in this widget that stands
+	// for something the application cannot undo, so it may want a colour of its own.
+	// Zero means Muted, and a hovered cross brightens to Text on its own.
+	Remove color.NRGBA
 }
 
 // BoxFace is the background of a box the interface is answering: the field's face
@@ -78,7 +82,7 @@ type look struct {
 	// The three faces, resolved once: two of them are a wash the caller never sees.
 	face, boxFace, menuFace color.NRGBA
 	line, text, muted       color.NRGBA
-	accent                  color.NRGBA
+	accent, remove          color.NRGBA
 	placeholder             string
 }
 
@@ -113,6 +117,11 @@ func (s Style) resolve() look {
 	if c.Accent == (color.NRGBA{}) {
 		c.Accent = th.ContrastBg
 	}
+	if c.Remove == (color.NRGBA{}) {
+		// The cross is quiet until it is asked for, which is how a delete button in a
+		// list of otherwise harmless entries should read.
+		c.Remove = c.Muted
+	}
 	size := s.TextSize
 	if size == 0 {
 		size = th.TextSize
@@ -128,6 +137,7 @@ func (s Style) resolve() look {
 		text:        c.Text,
 		muted:       c.Muted,
 		accent:      c.Accent,
+		remove:      c.Remove,
 		placeholder: s.Placeholder,
 	}
 }

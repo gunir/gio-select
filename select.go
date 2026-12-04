@@ -30,6 +30,11 @@ const (
 	menuTick    = unit.Dp(11)
 	menuTickGap = unit.Dp(5)
 	menuMinW    = unit.Dp(120)
+	// menuRemove is the square a removable entry's cross is drawn in, menuRemoveGap the
+	// air between it and the label, and menuRemoveSide the width of the cross itself.
+	menuRemove     = unit.Dp(20)
+	menuRemoveGap  = unit.Dp(6)
+	menuRemoveSide = unit.Dp(8)
 )
 
 // Item is one entry of a Select.
@@ -43,6 +48,12 @@ type Item struct {
 	// option a version of the tool behind the interface does not understand, say. A
 	// disabled entry cannot be clicked and the keys walk past it.
 	Disabled bool
+	// Removable marks an entry the caller can also forget, not merely choose: a saved
+	// profile, a filter list, a device. The menu draws a cross at the end of such an
+	// entry, and pressing it is reported by [Select.Removed] instead of moving the
+	// choice. It is offered independently of Disabled: an entry too stale to select may
+	// still deserve deletion.
+	Removable bool
 }
 
 // Select is a combo box: a closed box showing the choice, and a menu that floats over
@@ -74,7 +85,10 @@ type Select struct {
 	catch struct{ _ byte }
 	// rows holds one click target per entry, made by SetItems.
 	rows []widget.Clickable
-	list widget.List
+	// removers holds one click target per entry as well, addressed only by the entries
+	// that are [Item.Removable]; the parallel index is what makes a press reportable.
+	removers []widget.Clickable
+	list     widget.List
 
 	idx int
 	// entry is the row the menu points at; keyboard says whether the keys or the
@@ -83,6 +97,10 @@ type Select struct {
 	keyboard bool
 	open     bool
 	changed  bool
+	// removal is the entry whose cross was pressed, and wantRemoval says there is one:
+	// the zero Item may be a real entry, so it cannot stand for "nothing pending".
+	removal     Item
+	wantRemoval bool
 	// MaxVisible caps the height of the menu in rows. Below that many entries the menu
 	// scrolls. Zero means no cap.
 	MaxVisible int
@@ -112,6 +130,7 @@ func (s *Select) SetItems(items []Item) {
 	keep := s.Selected().Value
 	s.items = items
 	s.rows = make([]widget.Clickable, len(items))
+	s.removers = make([]widget.Clickable, len(items))
 	s.idx = 0
 	for i, it := range items {
 		if it.Value == keep {
@@ -169,6 +188,19 @@ func (s *Select) SetValueQuiet(v string) bool {
 		}
 	}
 	return false
+}
+
+// Removed reports the entry whose cross was pressed since the previous Update, and
+// consumes the request. A removal is not a choice: Update says nothing about it and the
+// selection does not move, so a caller that offers removable entries has to ask here as
+// well as about the choice.
+func (s *Select) Removed() (Item, bool) {
+	if !s.wantRemoval {
+		return Item{}, false
+	}
+	it := s.removal
+	s.removal, s.wantRemoval = Item{}, false
+	return it, true
 }
 
 // Changed reports a user selection that Update has not consumed yet. It does not
@@ -229,6 +261,18 @@ func (s *Select) pick(i int) {
 		s.idx = i
 		s.changed = true
 	}
+	s.Close()
+}
+
+// remove takes the press of entry i's cross as a request to delete it. It is the one
+// press that must not become a choice: the entry being thrown away is not the entry the
+// user wants to use, so the selection stays where it was. The menu closes all the same,
+// because the list it shows just changed underneath it.
+func (s *Select) remove(i int) {
+	if i < 0 || i >= len(s.items) || !s.items[i].Removable {
+		return
+	}
+	s.removal, s.wantRemoval = s.items[i], true
 	s.Close()
 }
 
@@ -312,6 +356,11 @@ func (s *Select) Update(gtx layout.Context) bool {
 	for i := range s.rows {
 		if s.rows[i].Clicked(gtx) {
 			s.pick(i)
+		}
+	}
+	for i := range s.removers {
+		if s.removers[i].Clicked(gtx) {
+			s.remove(i)
 		}
 	}
 	// Consumed here: the flag must report one choice once, not on every frame.
@@ -407,8 +456,9 @@ func (s *Select) layoutBox(gtx layout.Context, lk look) layout.Dimensions {
 // menuGeom is the geometry every entry of a showing menu is drawn to.
 type menuGeom struct {
 	// width is the menu's, row one entry's height, and the rest the columns inside an
-	// entry.
-	width, row, padX, tick, tickGap int
+	// entry. remove is the whole right-hand column — cross and the air before it — and
+	// is zero when no entry of this menu can be deleted.
+	width, row, padX, tick, tickGap, remove int
 }
 
 // indent is where an entry's label starts.
@@ -483,6 +533,8 @@ func (s *Select) layoutMenu(gtx layout.Context, lk look, box image.Point) {
 		tick:    gtx.Dp(menuTick),
 		tickGap: gtx.Dp(menuTickGap),
 	}
+	// One removable entry is enough to reserve the column for the whole menu.
+	g.remove = crossColumn(gtx, s.items)
 	// As wide as the widest entry that fits on screen, at least as wide as the box, and
 	// never wider than the window.
 	visible := len(s.items)
@@ -497,7 +549,7 @@ func (s *Select) layoutMenu(gtx layout.Context, lk look, box image.Point) {
 	}
 	fit := menuFit{
 		box:   box,
-		wide:  wide + g.indent() + g.padX,
+		wide:  wide + g.indent() + g.padX + g.remove,
 		row:   g.row,
 		room:  room,
 		limit: gtx.Constraints.Max.X,
@@ -533,12 +585,29 @@ func (s *Select) layoutMenu(gtx layout.Context, lk look, box image.Point) {
 	})
 }
 
+// crossColumn is the width a menu reserves at the end of its rows for the crosses of
+// its removable entries, and zero when nothing in it can be deleted. One removable
+// entry reserves it for all of them: crosses that wander from row to row read as
+// decoration rather than as buttons.
+func crossColumn(gtx layout.Context, items []Item) int {
+	for _, it := range items {
+		if it.Removable {
+			return gtx.Dp(menuRemove) + gtx.Dp(menuRemoveGap)
+		}
+	}
+	return 0
+}
+
 // layoutRow draws one entry of a showing menu: the mark of the current choice, the
-// label, and the highlight of the entry the pointer or the keys are on.
+// label, the cross of an entry that can be deleted, and the highlight of the entry the
+// pointer or the keys are on.
 func (s *Select) layoutRow(gtx layout.Context, lk look, g menuGeom, i int) layout.Dimensions {
 	it := s.items[i]
+	removable := it.Removable && i < len(s.removers)
 	return s.rows[i].Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		hot := s.rows[i].Hovered()
+		// A pointer over the cross is a pointer over the entry, but gioui tells only the
+		// topmost area, so the highlight has to ask both of them.
+		hot := s.rows[i].Hovered() || (removable && s.removers[i].Hovered())
 		if hot {
 			// The pointer leads the keys while it moves, so an arrow key continues from
 			// wherever the mouse left the menu.
@@ -559,6 +628,9 @@ func (s *Select) layoutRow(gtx layout.Context, lk look, g menuGeom, i int) layou
 		// columns than a label needs; keep two characters' worth rather than hand the
 		// shaper a negative width to wrap inside.
 		across := g.width - g.indent() - g.padX
+		if removable {
+			across -= g.remove
+		}
 		if least := gtx.Dp(unit.Dp(24)); across < least {
 			across = least
 		}
@@ -579,8 +651,41 @@ func (s *Select) layoutRow(gtx layout.Context, lk look, g menuGeom, i int) layou
 		if dy < 0 {
 			dy = 0
 		}
-		defer op.Offset(image.Pt(g.indent(), dy)).Push(gtx.Ops).Pop()
+		// Popped before the cross is laid out: the label's offset belongs to the label
+		// alone, and a cross drawn under it would sit in the middle of the row.
+		shift := op.Offset(image.Pt(g.indent(), dy)).Push(gtx.Ops)
 		call.Add(gtx.Ops)
+		shift.Pop()
+		if removable {
+			s.layoutRemover(gtx, lk, g, i)
+		}
 		return layout.Dimensions{Size: image.Pt(g.width, g.row), Baseline: body.Baseline + dy}
+	})
+}
+
+// layoutRemover draws the cross at the end of a removable entry, in the column the menu
+// reserved for it.
+//
+// Its click area is registered after the row's own, which is what makes it a button of
+// its own: the pointer queue answers the last area that contains the press, so a press
+// on the cross asks for a deletion and does not also choose the entry it deletes.
+func (s *Select) layoutRemover(gtx layout.Context, lk look, g menuGeom, i int) layout.Dimensions {
+	box := gtx.Dp(menuRemove)
+	size := image.Pt(box, g.row)
+	shift := op.Offset(image.Pt(g.width-box, 0)).Push(gtx.Ops)
+	defer shift.Pop()
+	return s.removers[i].Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints = layout.Exact(size)
+		col := lk.remove
+		if s.removers[i].Pressed() {
+			col = lk.accent
+		} else if s.removers[i].Hovered() {
+			col = lk.text
+		}
+		side := gtx.Dp(menuRemoveSide)
+		mark := op.Offset(image.Pt((box-side)/2, (g.row-side)/2)).Push(gtx.Ops)
+		crossMark{col: col, size: side}.Layout(gtx)
+		mark.Pop()
+		return layout.Dimensions{Size: size}
 	})
 }

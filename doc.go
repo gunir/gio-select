@@ -46,10 +46,16 @@
 //
 // # What the widget owns and what the caller owns
 //
-// A Select owns its click targets, its list, its highlight and its change flag. The
-// caller owns the entries (SetItems), the value the box stands for (Selected) and the
-// moment the choice is consumed (Update, which clears the flag exactly once). Keys are
+// A Select owns its click targets, its list, its highlight, its change flag and the one
+// deletion request outstanding. The caller owns the entries (SetItems), the value the box
+// stands for (Selected) and the moment the choice is consumed (Update, which clears the
+// flag exactly once). Keys are
 // split the same way: the menu answers arrows, Home, End, Return and Space, and
 // Escape is left to the application, which knows whether the key belongs to a dialog
 // or to a menu. Call Close from that Escape handler.
+//
+// An entry marked Removable is offered for deletion as well as for choice: the menu
+// draws a cross at the end of its row, and pressing it is reported by Removed instead of
+// by a change of value. The entry being thrown away is not the entry being used, and one
+// press must not be both.
 package selects

@@ -88,6 +88,37 @@ func (c checkMark) Layout(gtx layout.Context) layout.Dimensions {
 	return layout.Dimensions{Size: image.Pt(s, s)}
 }
 
+// crossMark is the × at the end of a removable entry, drawn for the same reason as the
+// tick: a font missing U+00D7 would silently drop the only sign that an entry can be
+// deleted. It is the mark of the destructive affordance, so it is the one place a caller
+// may want a colour of its own; see [Colors.Remove].
+type crossMark struct {
+	col  color.NRGBA
+	size int // side of the box the cross is drawn in, in px
+}
+
+// Layout implements layout.Widget.
+func (c crossMark) Layout(gtx layout.Context) layout.Dimensions {
+	s := c.size
+	if s <= 0 {
+		s = gtx.Dp(menuRemoveSide)
+	}
+	f := float32(s)
+	// One path, two contours: Path.MoveTo closes the contour it leaves, so the strokes
+	// are not joined into a polyline that paints a third line across the box.
+	var p clip.Path
+	p.Begin(gtx.Ops)
+	p.MoveTo(f32.Pt(0, 0))
+	p.LineTo(f32.Pt(f, f))
+	p.MoveTo(f32.Pt(f, 0))
+	p.LineTo(f32.Pt(0, f))
+	paint.FillShape(gtx.Ops, c.col, clip.Stroke{
+		Path:  p.End(),
+		Width: float32(gtx.Dp(unit.Dp(1.5))),
+	}.Op())
+	return layout.Dimensions{Size: image.Pt(s, s)}
+}
+
 // caret is the arrow that marks a box as a dropdown, drawn rather than set in text: a
 // glyph of the wrong font arrives as a box or a space, and an arrow that is missing
 // reads as a button.

@@ -30,7 +30,7 @@ func TestStyleFallsBackToTheMaterialTheme(t *testing.T) {
 		t.Errorf("faces are %v and %v, material's background %v",
 			lk.colors.Field, lk.colors.Surface, m.Bg)
 	}
-	for name, c := range map[string]color.NRGBA{"line": lk.line, "muted": lk.muted} {
+	for name, c := range map[string]color.NRGBA{"line": lk.line, "muted": lk.muted, "remove": lk.remove} {
 		if c == (color.NRGBA{}) {
 			t.Errorf("%s fell back to the invisible colour", name)
 		}
@@ -53,6 +53,7 @@ func TestStyleOverridesAreHonoured(t *testing.T) {
 		Text:    hex(0x0a0b0c),
 		Muted:   hex(0x0d0e0f),
 		Accent:  hex(0x101112),
+		Remove:  hex(0x131415),
 	}
 	lk := Style{Theme: newTestTheme(), Colors: want, TextSize: unit.Sp(18)}.resolve()
 	if lk.colors != want {
