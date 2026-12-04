@@ -36,13 +36,15 @@
 //     keeps the size of the closed box: the page does not move.
 //
 // Drawing at the end of the frame also means drawing on top, which is what a menu is
-// for. It has a second use: a hit area added late is searched first — pointerQueue
-// walks the hit tree from the end backwards and stops at the first area that contains
-// the pointer — so a catch-all area registered before the menu swallows the presses
-// that miss it. That is the whole of dismiss-on-click-outside, and it is why clicking
-// past the edge of a menu closes it without also firing the control underneath. In an
-// editor of anything destructive that matters: a dismissed menu's press must not become
-// a deleted row.
+// for. It has a second use: pointerQueue walks the hit tree from the end backwards, and a
+// press is answered by the first area found that contains the point, together with the areas
+// enclosing that one; the areas below it are skipped. So a catch-all area registered before
+// the menu, and not enclosing it, answers the presses that miss it before the page does.
+// That is the whole of dismiss-on-click-outside, and it is why clicking past the edge of a
+// menu closes it without also firing the control underneath. In an editor of anything
+// destructive that matters: a dismissed menu's press must not become a deleted row. Read the
+// rule the other way and it says why a button in a menu row is laid out beside that row
+// rather than within it: nested, the row would hear the press too.
 //
 // # What the widget owns and what the caller owns
 //

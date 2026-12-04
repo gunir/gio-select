@@ -52,8 +52,8 @@ row.
   left under the box, rounded down to whole rows
 - disabled entries: greyed, unclickable, skipped by the keys
 - every measurement in `dp`/`sp`, so a window that scales its metrics scales the widget
-- drawn caret and tick, not glyphs: a missing U+2713 would silently drop the only mark
-  distinguishing the chosen entry
+- drawn caret, tick and cross, not glyphs: a missing U+2713 would silently drop the only mark
+  distinguishing the chosen entry, and a missing U+00D7 the only sign an entry can go
 - change flag consumed exactly once, so one click is one command; quiet setters for
   reflecting state, so a refresh never looks like a user action
 - removable entries: a cross at the end of a row that asks for a deletion instead of a
@@ -100,9 +100,12 @@ if gone, ok := profile.Removed(); ok {
 }
 ```
 
-The cross has a click area of its own, registered after the row's, so a press on it
-never chooses the entry it deletes. Removal is offered whether or not the entry is
-`Disabled`: a profile too broken to load may still be worth throwing away.
+The cross has a click area of its own, laid out beside its row rather than inside it: a press
+reaches the area under the pointer and every area enclosing that one, so a nested button would
+hear its row's choice as well. As siblings, the cross — registered last — answers alone, and a
+deletion never also selects the entry it deletes. Its column sits clear of the band the scroll
+indicator occupies, so the whole mark is a target. Removal is offered whether or not the entry
+is `Disabled`: a profile too broken to load may still be worth throwing away.
 
 ## Escape
 
@@ -126,9 +129,18 @@ next click.
 The tests that matter are the ones a screenshot cannot tell you about: that the box
 reports the same size open and closed, that the menu's width comes from its entries and
 its height from the room under the box, that a disabled entry is skipped and its press
-eaten, that a cross asks for a deletion without a choice, that two menus cannot be open
-at once, that a programmatic value never reports as a user choice, and that a change is
-reported exactly once.
+eaten, that a press on a cross is routed to the cross alone — driven through a real pointer
+queue, not by calling the internals — that two menus cannot be open at once, that a
+programmatic value never reports as a user choice, and that a change is reported exactly once.
+
+## Agent skill
+
+[`skills/gio-select/SKILL.md`](skills/gio-select/SKILL.md) teaches an agent to use this
+package from the other side of the API: who owns what, the wiring steps with their completion
+criteria, the four facts that explain the rest, and — in `references/` — the surface symbol by
+symbol and a symptom-first troubleshooting table. It is a standard skill directory, so a skills
+collection can symlink or copy it (`~/.claude/skills/gio-select`), and the copy in the
+collection stays a link to this one, so the prose travels with the code it documents.
 
 ## Used by
 

@@ -96,7 +96,7 @@ func TestCrossColumnIsSharedAndScaled(t *testing.T) {
 	if got := crossColumn(renderGtx(200, 200), nil); got != 0 {
 		t.Errorf("an empty menu reserved %d px", got)
 	}
-	want := renderGtx(200, 200).Dp(menuRemove + menuRemoveGap)
+	want := renderGtx(200, 200).Dp(menuBar + menuRemove + menuRemoveGap)
 	if got := crossColumn(renderGtx(200, 200), profileItems()); got != want {
 		t.Errorf("the column is %d px, want %d", got, want)
 	}
